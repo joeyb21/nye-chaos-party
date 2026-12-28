@@ -6,8 +6,9 @@ const randomKey = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(20)), (n) =>
     n.toString(16).padStart(2, "0"),
   ).join("");
-const base = "https://nye-chaos-jb21-default-rtdb.firebaseio.com/" + party;
-let token, player, audioContext;
+const base =
+  "https://nye-chaos-jb21-default-rtdb.firebaseio.com/targets/" + party;
+let token, audioContext;
 const escapeText = (s) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 async function request(path, changes, query = "") {
@@ -54,196 +55,487 @@ function soundOn() {
     audioContext.resume();
   } catch {}
 }
-function hidden() {
-  view.innerHTML =
-    "<article><label>Mission hidden</label><h2>" +
-    escapeText(player.name) +
-    "</h2></article><button>Show my mission</button>";
-  const button = view.querySelector("button");
-  button.onclick = () => perform(() => reveal(false), button);
-}
-async function reveal(first) {
-  const [text, done] = await Promise.all([
-    request(
-      "/deck/" + player.id + "/text",
-      null,
-      "?orderBy=%22%24key%22&endAt=%22z" + token + "%22",
-    ),
-    request("/done/" + token),
-  ]);
-  if (!text?.mission)
-    throw Error("Could not load your mission. Refresh to try again.");
-  view.innerHTML =
-    '<article class="reveal"><label>' +
-    (done ? "✦ Completed" : "Your secret mission") +
-    "</label><h2>" +
-    escapeText(text.mission) +
-    '</h2></article><button>Hide mission</button><button class="secondary">' +
-    (done ? "Undo completion" : "Mark complete") +
-    "</button>";
-  if (first) chime();
-  const [hide, complete] = view.querySelectorAll("button");
-  hide.onclick = hidden;
-  complete.onclick = () =>
-    perform(async () => {
-      await request("", { ["done/" + token]: !done });
-      if (complete.isConnected) hidden();
-    }, complete);
-  if (document.hidden) hidden();
-}
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden && view.querySelector(".reveal")) hidden();
-});
-async function draw(name) {
-  soundOn();
-  if (!/^[\p{L}\p{M}\d '’-]{1,32}$/u.test(name))
-    throw Error("Use letters, numbers, spaces, hyphens or apostrophes.");
-  for (let attempt = 0; attempt < 12; attempt++) {
-    const [pool, taken, existing] = await Promise.all([
-      request("/pool"),
-      request("/taken"),
-      request("/players/" + token),
-    ]);
-    if (existing) {
-      player = existing;
-      return hidden();
-    }
-    if (!pool) throw Error("Check your party link or scan the poster again.");
-    const available = Object.keys(pool).filter(
-      (id) => pool[id] && !taken?.[id],
-    );
-    if (!available.length)
-      throw Error("All missions claimed. Ask the host to add more.");
-    const id = available[Math.floor(Math.random() * available.length)];
+const kinds = {
+  none: "Tap to complete",
+  photo: "Photo upload",
+  text: "Written answer",
+  perfume: "Perfume name",
+  selfie: "Selfie on target’s phone",
+};
+const hostQuery = "?orderBy=%22%24key%22&endAt=%22z" + host + "%22";
+const getPeople = async () => (await request("/people", null, hostQuery)) || {};
+const getPlayer = () => request("/people/" + token);
+const getState = () => request("/state");
+const getPhase = () => request("/control/phase");
+const getDeck = () => request("/control/deck");
+let phase,
+  revision,
+  busy = false,
+  refreshing = false;
+const el = (id) => document.getElementById(id);
+const safe = (value) => escapeText(String(value));
+const mission = (task, roster) =>
+  safe(task.text).replace(/\[target\]/gi, () => safe(roster[task.target].name));
+const action = (node, fn) => (node.onclick = () => run(fn, node));
+async function run(fn, button) {
+  if (busy) return;
+  busy = true;
+  await perform(async () => {
     try {
-      await request("", {
-        ["players/" + token]: { id, name },
-        ["names/" + name.toLowerCase()]: token,
-        ["claims/" + id]: token,
-        ["taken/" + id]: true,
-      });
+      await fn();
     } catch (e) {
-      if (e.message !== "Access denied") throw e;
-      if ((await request("/taken/" + id)) || !(await request("/pool/" + id)))
-        continue;
-      throw Error(
-        "Name taken. Use your original browser, or add your last initial if you share a name.",
-      );
+      alert(e.message);
     }
-    player = { id, name };
-    hidden();
-    return reveal(true);
-  }
-  throw Error("Lots of people joining. Please try again.");
+  }, button);
+  busy = false;
 }
-async function guest() {
-  const key = "nye-" + party;
-  token = localStorage.getItem(key) || randomKey();
-  localStorage.setItem(key, token);
-  player = await request("/players/" + token);
-  if (player) return hidden();
+async function commit(build) {
+  for (let n = 0; n < 30; n++) {
+    const state = await getState();
+    state.roster ??= {};
+    const changes = await build(state);
+    if (!changes) return;
+    changes["state/rev"] = state.rev + 1;
+    if (host) {
+      const stamp = randomKey();
+      changes["control/stamp"] = stamp;
+      changes["auth/" + host] = stamp;
+    }
+    try {
+      await request("", changes);
+      return;
+    } catch (e) {
+      if (e.message !== "Access denied" || (await getState()).rev === state.rev)
+        throw e;
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * 150));
+    }
+  }
+  throw Error("The lobby is busy. Please try again.");
+}
+function welcome() {
   view.innerHTML =
-    '<p>One secret mission. Pull it off tonight without getting caught.</p><form><label for="name">Your name</label><input id="name" maxlength="32" placeholder="First name or nickname" required autocomplete="given-name"><button>Reveal my mission &nbsp; ✦</button></form><small>One per person &nbsp; · &nbsp; No rerolls</small>';
-  const form = view.querySelector("form");
-  form.onsubmit = (e) => {
+    '<p>One guest. One secret mission.<br>Pull it off to get your next target.</p><form><label for="name">Your name</label><input id="name" placeholder="First name or nickname" autocomplete="given-name" required maxlength="32"><button>Join the party ✦</button></form><small>Evidence is shared at the final reveal</small>';
+  view.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
-    perform(
-      () => draw(form.querySelector("input").value.trim().replace(/ +/g, " ")),
-      form.querySelector("button"),
-    );
+    soundOn();
+    run(join, view.querySelector("button"));
   };
 }
-async function dashboard() {
-  const query = "?orderBy=%22%24key%22&endAt=%22z" + host + "%22";
-  const [deck, players, done] = await Promise.all(
-    ["deck", "players", "done"].map((path) => request("/" + path, null, query)),
-  );
-  const assigned = new Map(
-    Object.entries(players || {}).map(([key, p]) => [
-      p.id,
-      { name: p.name, done: done?.[key] },
-    ]),
-  );
-  const tasks = Object.entries(deck);
-  const count = tasks.filter(([id, t]) => t.active && !assigned.has(id)).length;
-  view.className = "host";
+async function join() {
+  const name = el("name").value.trim().replace(/\s+/g, " ");
+  if (!name) throw Error("Enter your name.");
+  const id = randomKey();
+  await commit(async ({ roster, rev }) => {
+    const [mode, existing] = await Promise.all([getPhase(), getPlayer()]);
+    if (existing || mode === "ended") return;
+    if (
+      Object.values(roster).some(
+        (p) => p.name.toLowerCase() === name.toLowerCase(),
+      )
+    )
+      throw Error(
+        "Name taken. Reopen your original browser, or add your last initial.",
+      );
+    const updates = {
+      ["state/roster/" + id]: { name, hits: 0, joined: rev + 1 },
+    };
+    let person = { id };
+    if (mode === "live") {
+      const target = chooseTarget(person, roster);
+      person = assign(person, target, await getDeck());
+      updates["state/roster/" + target + "/hits"] = roster[target].hits + 1;
+    }
+    updates["people/" + token] = person;
+    return updates;
+  });
+  await display(true);
+}
+function hide(person, roster) {
   view.innerHTML =
-    "<label>Host dashboard</label><h2>" +
-    assigned.size +
-    " guests · " +
-    count +
-    ' available</h2><button class="secondary">Refresh guest list</button>';
-  view.querySelector("button").onclick = () => perform(dashboard);
-  for (const [id, p] of assigned) {
-    const box = document.createElement("article");
-    box.textContent =
-      p.name +
-      (p.done ? " · Completed" : " · Assigned") +
-      "\n" +
-      deck[id].text.mission;
-    view.append(box);
+    "<article><label>Mission hidden</label><h2>" +
+    safe(roster[person.id].name) +
+    "</h2></article><button>Show my mission</button>";
+  view.querySelector("button").onclick = () => showMission(person, roster);
+}
+function showMission(person, roster) {
+  const current = person.current;
+  const photo = current.kind === "photo";
+  const written = ["text", "perfume"].includes(current.kind);
+  let evidence = "";
+  if (photo)
+    evidence =
+      '<label for="proof">Photo evidence</label><input type="file" accept="image/*" id="proof" required><small>Everyone can see this photo at the reveal.</small>';
+  if (written)
+    evidence =
+      '<label for="proof">' +
+      (current.kind === "perfume" ? "Name of perfume" : "Your answer") +
+      '</label><input type="text" required maxlength="240" id="proof">';
+  if (current.kind === "selfie")
+    evidence =
+      "<p>Leave the selfie on their phone. You’ll show it together at the reveal.</p>";
+  view.innerHTML =
+    '<article class="reveal"><label>Your target · Mission ' +
+    person.round +
+    "</label><h2>" +
+    safe(roster[current.target].name) +
+    "</h2><div>" +
+    mission(current, roster) +
+    '</div></article><button id="hide" class="secondary">Hide mission</button><form>' +
+    evidence +
+    "<button>" +
+    (written || photo ? "Submit evidence" : "Mission complete") +
+    " & get next target</button></form>";
+  const card = view.querySelector("article");
+  el("hide").onclick = () => {
+    card.hidden = true;
+    el("hide").hidden = true;
+    view.querySelector("form").hidden = true;
+    const show = document.createElement("button");
+    show.textContent = "Show my mission";
+    show.onclick = () => {
+      card.hidden = false;
+      el("hide").hidden = false;
+      view.querySelector("form").hidden = false;
+      show.remove();
+    };
+    view.prepend(show);
+  };
+  view.querySelector("form").onsubmit = (e) => {
+    e.preventDefault();
+    soundOn();
+    run(async () => {
+      const proof = el("proof");
+      const answer = written ? proof.value.trim() : "";
+      if (written && !answer) throw Error("Enter an answer.");
+      const image = photo ? await compressPhoto(proof.files[0]) : null;
+      const photoId = image ? randomKey() : null;
+      await commit(async ({ roster }) => {
+        const [mode, latest, deck] = await Promise.all([
+          getPhase(),
+          getPlayer(),
+          getDeck(),
+        ]);
+        if (mode !== "live" || latest.round !== person.round) return;
+        const record = { ...current };
+        if (answer) record.answer = answer;
+        if (image) record.photo = photoId;
+        const log = [...(latest.log || []), record];
+        const target = chooseTarget(latest, roster);
+        const result = {
+          ["people/" + token]: assign({ ...latest, log }, target, deck),
+          ["state/roster/" + target + "/hits"]: roster[target].hits + 1,
+        };
+        if (image) result["photos/" + photoId] = image;
+        return result;
+      });
+      await display(!document.hidden && !card.hidden);
+    }, e.target.querySelector("button"));
+  };
+}
+function lobby(roster, person) {
+  view.innerHTML =
+    "<article><label>In the lobby</label><h2>You’re in, " +
+    safe(roster[person.id].name) +
+    "</h2>Waiting for the host to start. You can reopen this link on this browser anytime.</article><p>" +
+    Object.keys(roster).length +
+    " joined · " +
+    Object.values(roster)
+      .map((p) => safe(p.name))
+      .join(" · ") +
+    "</p>";
+}
+function listGuests(roster, people) {
+  const names = Object.values(roster);
+  el("guests").innerHTML = "<h2>" + names.length + " joined</h2>";
+  for (const [key, p] of Object.entries(people)) {
+    const row = document.createElement("div");
+    row.className = "guest";
+    const info = roster[p.id];
+    if (!info) continue;
+    const name = document.createElement("span");
+    name.textContent = info.name;
+    row.append(name);
+    if (phase === "lobby") {
+      const remove = document.createElement("button");
+      remove.className = "secondary";
+      remove.textContent = "Remove";
+      action(remove, async () => {
+        if (!confirm("Remove " + info.name + " from the lobby?")) return;
+        await commit(async () => {
+          if ((await getPhase()) !== "lobby")
+            throw Error("Game already started.");
+          return { ["state/roster/" + p.id]: null, ["people/" + key]: null };
+        });
+        await refreshRoster();
+      });
+      row.append(remove);
+    } else
+      row.append(
+        document.createTextNode(
+          (p.log?.length || 0) + " done · targeted " + info.hits + "×",
+        ),
+      );
+    el("guests").append(row);
   }
-  function editor(id, task) {
-    const form = document.createElement("form");
-    form.innerHTML =
-      "<label>" +
-      (task ? (task.active ? "Available" : "Paused") : "New mission") +
-      '</label><textarea rows="3" required maxlength="500" aria-label="Mission"></textarea><button>' +
-      (task ? "Save changes" : "Add mission") +
-      "</button>" +
-      (task
-        ? '<button type="button" class="secondary">' +
-          (task.active ? "Pause mission" : "Activate mission") +
-          "</button>"
-        : "");
-    const field = form.querySelector("textarea");
-    field.value = task?.text.mission || "";
-    async function save(active) {
-      const text = field.value.trim();
+  if (phase === "lobby") el("change").disabled = names.length < 2;
+}
+async function refreshRoster() {
+  const state = await getState();
+  const people = await getPeople();
+  if (el("guests")) {
+    listGuests(state.roster || {}, people);
+    revision = state.rev;
+  }
+}
+function editTask(id, task) {
+  const form = document.createElement("form");
+  form.innerHTML =
+    "<label>" +
+    (task ? "Mission" : "Add a mission") +
+    '</label><textarea aria-label="Mission" rows="3" required maxlength="500" placeholder="Get [target] to …"></textarea><label>Evidence<select>' +
+    Object.entries(kinds)
+      .map(
+        ([key, title]) => '<option value="' + key + '">' + title + "</option>",
+      )
+      .join("") +
+    "</select></label><button>" +
+    (task ? "Save changes" : "Add mission") +
+    "</button>" +
+    (task ? '<button class="secondary" type="button">Delete</button>' : "") +
+    '<div role="status"></div>';
+  const field = form.querySelector("textarea"),
+    select = form.querySelector("select"),
+    status = form.lastChild;
+  field.value = task?.text || "";
+  select.value = task?.kind || "none";
+  form.oninput = () => (status.textContent = "Unsaved changes");
+  async function save(remove) {
+    const text = field.value.trim(),
+      kind = select.value;
+    if (!remove && !text) throw Error("Enter a mission.");
+    const key = id || randomKey();
+    await commit(async () => {
+      const [deck, mode] = await Promise.all([getDeck(), getPhase()]);
+      if (mode === "ended") throw Error("This game has ended.");
+      if (id && (deck[id]?.text !== task.text || deck[id]?.kind !== task.kind))
+        throw Error(
+          "This mission changed elsewhere. Refresh to see the latest version.",
+        );
+      if (remove && Object.keys(deck).length === 1)
+        throw Error("Keep at least one mission.");
       if (
-        !text ||
-        tasks.some(
+        !remove &&
+        Object.entries(deck).some(
           ([other, t]) =>
-            other !== id && t.text.mission.toLowerCase() === text.toLowerCase(),
+            other !== key && t.text.toLowerCase() === text.toLowerCase(),
         )
       )
-        throw Error("Enter a unique mission.");
-      try {
-        await request("", {
-          ["deck/" + id]: { editor: host, active, text: { mission: text } },
-          ["pool/" + id]: active,
-        });
-      } catch (e) {
-        throw Error(
-          "Save failed. Refresh to check if someone just claimed this mission.",
-        );
-      }
-      await dashboard();
+        throw Error("That mission already exists.");
+      return { ["control/deck/" + key]: remove ? null : { text, kind } };
+    });
+    if (remove) form.remove();
+    else if (id) {
+      task = { text, kind };
+      status.textContent = "Saved ✓";
+    } else {
+      form.after(editTask(key, { text, kind }));
+      field.value = "";
+      select.value = "none";
+      status.textContent = "Mission added ✓";
     }
-    function update(active, button) {
-      perform(async () => {
-        try {
-          await save(active);
-        } catch (e) {
-          alert(e.message);
-        }
-      }, button);
-    }
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      update(task?.active ?? true, form.querySelector("button"));
-    };
-    if (task)
-      form.lastChild.onclick = () => update(!task.active, form.lastChild);
-    view.append(form);
+    el("count").textContent = el("editors").childElementCount - 1 + " missions";
   }
-  editor(randomKey());
-  for (const [id, t] of tasks) if (!assigned.has(id)) editor(id, t);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    run(() => save(false), form.querySelector("button"));
+  };
+  if (task)
+    action(form.querySelector(".secondary"), async () => {
+      if (confirm("Delete this mission from future draws?")) await save(true);
+    });
+  return form;
+}
+async function admin(state) {
+  const [people, deck] = await Promise.all([getPeople(), getDeck()]);
+  const waiting = phase === "lobby";
+  view.className = "host";
+  view.innerHTML =
+    "<label>Host · " +
+    (waiting ? "Lobby" : "Game in progress") +
+    '</label><div id="guests"></div><button id="change">' +
+    (waiting ? "Start game" : "End game & reveal") +
+    '</button><h2 id="count">' +
+    Object.keys(deck).length +
+    ' missions</h2><p>Use [target] for the guest’s name. Saved edits apply to future draws.</p><div id="editors"></div>';
+  listGuests(state.roster || {}, people);
+  el("editors").append(editTask());
+  for (const [id, t] of Object.entries(deck))
+    el("editors").append(editTask(id, t));
+  action(el("change"), async () => {
+    if (
+      [...view.querySelectorAll("[role=status]")].some(
+        (s) => s.textContent === "Unsaved changes",
+      )
+    )
+      throw Error("Save your edits first.");
+    if (
+      !confirm(
+        waiting
+          ? "Start now? Late arrivals can still join."
+          : "End the game and share all missions and submitted evidence with everyone who has the party link? This is final.",
+      )
+    )
+      return;
+    await commit(async ({ roster }) => {
+      const [mode, all, tasks] = await Promise.all([
+        getPhase(),
+        getPeople(),
+        getDeck(),
+      ]);
+      if (mode !== phase) return;
+      if (waiting)
+        return {
+          ...initialAssignments(all, roster, tasks),
+          "control/phase": "live",
+        };
+      const reveal = Object.values(all).map(({ id, log, current }) => ({
+        id,
+        log: log || [],
+        current,
+      }));
+      return { "control/phase": "ended", "control/reveal": reveal };
+    });
+    await display(true);
+  });
+}
+function finalReveal(roster, people, index = 0) {
+  view.className = "";
+  const p = people[index];
+  view.innerHTML =
+    "<label>Final reveal · " +
+    (index + 1) +
+    " of " +
+    people.length +
+    "</label><h2>" +
+    safe(roster[p.id].name) +
+    '</h2><div class="nav"><button class="secondary">Previous</button><button>Next guest</button></div><div id="story"></div>';
+  const [prev, next] = view.querySelectorAll("button");
+  prev.disabled = index === 0;
+  next.disabled = index === people.length - 1;
+  prev.onclick = () => finalReveal(roster, people, index - 1);
+  next.onclick = () => finalReveal(roster, people, index + 1);
+  for (const item of [...(p.log || []), p.current]) {
+    const done = item !== p.current;
+    const card = document.createElement("article");
+    card.innerHTML =
+      "<label>" +
+      (done ? "Completed" : "Unfinished") +
+      " · " +
+      safe(roster[item.target].name) +
+      "</label><div>" +
+      mission(item, roster) +
+      "</div>";
+    if (item.answer) card.innerHTML += "<h2>" + safe(item.answer) + "</h2>";
+    if (done && item.kind === "selfie")
+      card.innerHTML +=
+        "<p>Time to check " +
+        safe(roster[item.target].name) +
+        "’s camera roll together.</p>";
+    if (valid(item.photo)) {
+      const img = new Image();
+      img.alt = "Submitted photo";
+      const retry = document.createElement("button");
+      retry.textContent = "Load photo";
+      async function load() {
+        retry.hidden = true;
+        try {
+          const data = await request("/photos/" + item.photo);
+          if (!data?.startsWith("data:image/jpeg;base64,")) throw Error();
+          img.src = data;
+        } catch {
+          retry.hidden = false;
+        }
+      }
+      retry.onclick = load;
+      card.append(img, retry);
+      load();
+    }
+    el("story").append(card);
+  }
+}
+async function display(fresh = false) {
+  const [mode, state] = await Promise.all([getPhase(), getState()]);
+  if (!mode || !state) throw Error("Check your party link.");
+  const roster = state.roster || {};
+  phase = mode;
+  revision = state.rev;
+  if (phase === "ended") {
+    try {
+      return finalReveal(roster, await request("/control/reveal"));
+    } catch (err) {
+      phase = null;
+      throw err;
+    }
+  }
+  if (host) return admin(state);
+  const person = await getPlayer();
+  if (!person) return welcome();
+  if (!roster[person.id]) return display(fresh);
+  if (phase === "lobby") return lobby(roster, person);
+  if (!person.current) throw Error("Refresh to load your assignment.");
+  if (fresh && !document.hidden) {
+    localStorage.setItem("started-" + party, "yes");
+    chime();
+    showMission(person, roster);
+  } else hide(person, roster);
+}
+async function check() {
+  if (document.hidden || busy || refreshing || phase === "ended") return;
+  refreshing = true;
+  try {
+    const mode = await getPhase();
+    if (busy) return;
+    if (mode !== phase) {
+      if (!host && mode === "live" && el("name") && !(await getPlayer()))
+        phase = mode;
+      else await display(true);
+    } else if (host || mode === "lobby") {
+      const rev = await request("/state/rev");
+      if (rev !== revision && !busy) {
+        if (host) await refreshRoster();
+        else if (!el("name")) await display();
+      }
+    }
+    error.textContent = "";
+  } catch {
+    error.textContent = "Reconnecting…";
+  } finally {
+    refreshing = false;
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    const button = el("hide");
+    if (button && !button.hidden) button.click();
+  } else check();
+});
+async function start() {
+  if (!valid(party) || (host && !valid(host))) {
+    view.textContent = "Scan the party QR code to join.";
+    return;
+  }
+  if (!host) {
+    const storage = "nye-" + party;
+    token = localStorage.getItem(storage) || randomKey();
+    localStorage.setItem(storage, token);
+  }
+  view.textContent = "Loading…";
+  const firstLive = !host && !localStorage.getItem("started-" + party);
+  await display(firstLive);
+
+  setInterval(check, 5000);
 }
 addEventListener("hashchange", () => location.reload());
-if (!valid(party) || (host && !valid(host)))
-  view.textContent = "Scan the party QR code to join.";
-else {
-  view.textContent = "Loading…";
-  perform(host ? dashboard : guest);
-}
+start().catch(() => {
+  view.textContent = "Could not open the party. Check your link and refresh.";
+});
