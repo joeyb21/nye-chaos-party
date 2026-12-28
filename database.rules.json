@@ -1,0 +1,52 @@
+{
+  "rules": {
+    "$party": {
+      "deck": {
+        ".read": "query.orderByKey && query.endAt == 'z' + root.child($party).child('host').val()",
+        "$id": {
+          ".write": "newData.child('editor').val() == root.child($party).child('host').val() && !root.child($party).child('claims').child($id).exists()",
+          ".validate": "newData.child('text').isString() && newData.child('text').val().length <= 500 && newData.child('active').isBoolean()",
+          "text": {
+            ".read": "root.child($party).child('claims').child($id).exists()"
+          }
+        }
+      },
+      "pool": {
+        ".read": true,
+        "$id": {
+          ".write": "newData.parent().parent().child('deck').child($id).child('active').val() == newData.val() && newData.isBoolean() && !root.child($party).child('claims').child($id).exists()"
+        }
+      },
+      "taken": {
+        ".read": true,
+        "$id": {
+          ".write": "!data.exists() && newData.val() == true && newData.parent().parent().child('claims').child($id).exists()"
+        }
+      },
+      "claims": {
+        "$id": {
+          ".write": "!data.exists() && newData.isString() && root.child($party).child('pool').child($id).val() == true && newData.parent().parent().child('players').child(newData.val()).child('id').val() == $id && newData.parent().parent().child('taken').child($id).val() == true"
+        }
+      },
+      "names": {
+        "$name": {
+          ".write": "!data.exists() && newData.isString() && newData.parent().parent().child('players').child(newData.val()).child('name').val().toLowerCase() == $name"
+        }
+      },
+      "players": {
+        ".read": "query.orderByKey && query.endAt == 'z' + root.child($party).child('host').val()",
+        "$token": {
+          ".read": true,
+          ".write": "!data.exists() && $token.matches(/^[a-f0-9]{40}$/) && newData.child('name').isString() && newData.child('name').val().length <= 32 && newData.child('id').isString() && newData.parent().parent().child('claims').child(newData.child('id').val()).val() == $token && newData.parent().parent().child('names').child(newData.child('name').val().toLowerCase()).val() == $token"
+        }
+      },
+      "done": {
+        ".read": "query.orderByKey && query.endAt == 'z' + root.child($party).child('host').val()",
+        "$token": {
+          ".read": true,
+          ".write": "root.child($party).child('players').child($token).exists() && newData.isBoolean()"
+        }
+      }
+    }
+  }
+}
