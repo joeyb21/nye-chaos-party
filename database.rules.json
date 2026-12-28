@@ -5,9 +5,9 @@
         ".read": "query.orderByKey && query.endAt == 'z' + root.child($party).child('host').val()",
         "$id": {
           ".write": "newData.child('editor').val() == root.child($party).child('host').val() && !root.child($party).child('claims').child($id).exists()",
-          ".validate": "newData.child('text').isString() && newData.child('text').val().length <= 500 && newData.child('active').isBoolean()",
+          ".validate": "newData.child('text').child('mission').isString() && newData.child('text').child('mission').val().length <= 500 && newData.child('active').isBoolean()",
           "text": {
-            ".read": "root.child($party).child('claims').child($id).exists()"
+            ".read": "query.orderByKey && query.endAt == 'z' + root.child($party).child('claims').child($id).val() && root.child($party).child('claims').child($id).exists()"
           }
         }
       },

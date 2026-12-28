@@ -64,15 +64,20 @@ function hidden() {
 }
 async function reveal(first) {
   const [text, done] = await Promise.all([
-    request("/deck/" + player.id + "/text"),
+    request(
+      "/deck/" + player.id + "/text",
+      null,
+      "?orderBy=%22%24key%22&endAt=%22z" + token + "%22",
+    ),
     request("/done/" + token),
   ]);
-  if (!text) throw Error("Could not load your mission. Refresh to try again.");
+  if (!text?.mission)
+    throw Error("Could not load your mission. Refresh to try again.");
   view.innerHTML =
     '<article class="reveal"><label>' +
     (done ? "✦ Completed" : "Your secret mission") +
     "</label><h2>" +
-    escapeText(text) +
+    escapeText(text.mission) +
     '</h2></article><button>Hide mission</button><button class="secondary">' +
     (done ? "Undo completion" : "Mark complete") +
     "</button>";
@@ -172,7 +177,10 @@ async function dashboard() {
   for (const [id, p] of assigned) {
     const box = document.createElement("article");
     box.textContent =
-      p.name + (p.done ? " · Completed" : " · Assigned") + "\n" + deck[id].text;
+      p.name +
+      (p.done ? " · Completed" : " · Assigned") +
+      "\n" +
+      deck[id].text.mission;
     view.append(box);
   }
   function editor(id, task) {
@@ -189,20 +197,20 @@ async function dashboard() {
           "</button>"
         : "");
     const field = form.querySelector("textarea");
-    field.value = task?.text || "";
+    field.value = task?.text.mission || "";
     async function save(active) {
       const text = field.value.trim();
       if (
         !text ||
         tasks.some(
           ([other, t]) =>
-            other !== id && t.text.toLowerCase() === text.toLowerCase(),
+            other !== id && t.text.mission.toLowerCase() === text.toLowerCase(),
         )
       )
         throw Error("Enter a unique mission.");
       try {
         await request("", {
-          ["deck/" + id]: { editor: host, active, text },
+          ["deck/" + id]: { editor: host, active, text: { mission: text } },
           ["pool/" + id]: active,
         });
       } catch (e) {
