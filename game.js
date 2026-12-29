@@ -38,7 +38,10 @@ function assign(person, target, deck, counts, changes) {
     personal[entry.task] = (personal[entry.task] || 0) + 1;
   function update(id, active, draws, starts) {
     const old = counts[id];
+    const targets = { ...old?.targets };
+    if (draws) targets[target] = (targets[target] || 0) + 1;
     counts[id] = {
+      targets,
       active: Math.max(0, (old?.active || 0) + active),
       draws: (old?.draws || 0) + draws,
       starts: (old?.starts || 0) + starts,
@@ -55,6 +58,7 @@ function assign(person, target, deck, counts, changes) {
     const starters = previous ? 0 : (left?.starts || 0) - (right?.starts || 0);
     return (
       starters ||
+      (left?.targets?.[target] || 0) - (right?.targets?.[target] || 0) ||
       (left?.active || 0) - (right?.active || 0) ||
       (personal[a] || 0) - (personal[b] || 0) ||
       (left?.draws || 0) - (right?.draws || 0)

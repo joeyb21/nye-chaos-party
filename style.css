@@ -356,3 +356,32 @@ article .portrait {
   object-fit: contain;
   margin: 14px auto 0;
 }
+.leaderboard li {
+  display: block;
+  padding: 0;
+}
+.leaderboard button {
+  display: grid;
+  grid-template-columns: 3em 1fr auto;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  align-items: center;
+  font-weight: 400;
+}
+.leaderboard button:hover {
+  background: #ffffff10;
+}
+video {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  background: black;
+  border-radius: 12px;
+}
+article a,
+#show a,
+#standing a {
+  color: #f8d9a2;
+}
