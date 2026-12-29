@@ -1,8 +1,9 @@
 function drawParty() {
   const canvas = document.querySelector("canvas");
-  const w = innerWidth,
-    h = innerHeight,
-    d = Math.min(devicePixelRatio, 3);
+  const tv = canvas.hasAttribute("data-tv");
+  const w = tv ? 1920 : innerWidth,
+    h = tv ? 1080 : innerHeight,
+    d = tv ? 2 : Math.min(devicePixelRatio, 3);
   canvas.width = w * d;
   canvas.height = h * d;
   const ctx = canvas.getContext("2d");
@@ -27,15 +28,16 @@ function drawParty() {
     ctx.fillStyle = "white";
     ctx.fill();
   }
-  const r = Math.min(105, h * 0.107, w * 0.205),
-    cx = w / 2,
+  const r = tv ? 183 : Math.min(105, h * 0.107, w * 0.205),
+    cx = tv ? 530 : w / 2,
     cy = r * 1.34;
   glow(cx, cy, r * 2.6, "#89704c88");
   for (let i = 0; i < (w * h) / 520; i++) {
     const x = random() * w,
       y = random() * h;
+    if (tv && x > 1010 && x < 1840 && y > 790 && y < 970) continue;
     if (
-      Math.abs(x - cx) < Math.min(235, w * 0.42) &&
+      Math.abs(x - cx) < (tv ? 454 : Math.min(235, w * 0.42)) &&
       y > r * 2.3 &&
       y < h * 0.91
     )

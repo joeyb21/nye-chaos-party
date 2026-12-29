@@ -364,7 +364,9 @@ async function admin(state) {
     (waiting ? "Lobby" : "Game in progress") +
     '</label><div id="guests"></div><button id="change">' +
     (waiting ? "Start game" : "End game & reveal") +
-    '</button><h2 id="count">' +
+    '</button><a class="tv-link" target="_blank" rel="noopener noreferrer" href="tv.html#' +
+    party +
+    '">Open TV display ↗</a><h2 id="count">' +
     Object.keys(deck).length +
     ' missions</h2><p>Use [target] for the guest’s name. Saved edits apply to future draws.</p><div id="editors"></div>';
   listGuests(state.roster || {}, people);

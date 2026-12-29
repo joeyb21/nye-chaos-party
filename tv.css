@@ -1,0 +1,149 @@
+body {
+  overflow: hidden;
+  background: #08080a;
+}
+#stage {
+  width: 1920px;
+  height: 1080px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(var(--fit, 1));
+  overflow: hidden;
+}
+header {
+  position: absolute;
+  width: 960px;
+  top: 493px;
+  left: 50px;
+}
+.date {
+  font-size: 30px;
+  gap: 32px;
+}
+.date:before,
+.date:after {
+  width: 88px;
+  height: 2px;
+}
+h1 {
+  font-size: 156px;
+  margin: 8px 0 24px;
+}
+p {
+  font-size: 44px;
+  line-height: 1.4;
+}
+aside {
+  position: absolute;
+  left: 1060px;
+  top: 125px;
+  width: 720px;
+}
+#code {
+  width: 720px;
+  height: 720px;
+  border-radius: 34px;
+  display: block;
+  margin-bottom: 47px;
+  background: white;
+}
+aside .date {
+  font-size: 34px;
+  letter-spacing: 0.23em;
+}
+#show:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 64px;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 28% 14%, #2b211aee, #08080ade 60%);
+  padding: 80px 110px 120px;
+}
+#copy {
+  flex: 1;
+  max-width: 1400px;
+  overflow-wrap: anywhere;
+}
+#guest {
+  font-size: 1.85em;
+  letter-spacing: -0.04em;
+  color: #ffe1a4;
+  margin: 24px 0 36px;
+}
+#position {
+  letter-spacing: 0.17em;
+  font-size: 27px;
+}
+#result {
+  font-size: 30px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #efcb91;
+}
+#task {
+  margin-top: 20px;
+  line-height: 1.32;
+}
+#answer:not(:empty) {
+  margin-top: 32px;
+  color: #f5d59e;
+  font-size: 0.82em;
+  line-height: 1.25;
+}
+#media {
+  width: 800px;
+}
+#photo {
+  width: 100%;
+  height: 830px;
+  object-fit: contain;
+  display: block;
+}
+#photo[hidden] {
+  display: none;
+}
+#loading {
+  font-size: 38px;
+  color: #ddd;
+}
+nav {
+  position: fixed;
+  bottom: 3vh;
+  right: 3vw;
+  display: flex;
+  gap: 10px;
+  transition: opacity 0.35s;
+}
+button {
+  width: auto;
+  font-size: clamp(15px, 1.25vw, 40px);
+  padding: 0.55em 1em;
+  white-space: nowrap;
+}
+button + button {
+  margin: 0;
+}
+button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+#playback button {
+  background: #171519;
+  color: white;
+}
+.idle nav {
+  opacity: 0;
+}
+.idle {
+  cursor: none;
+}
+#notice {
+  position: fixed;
+  left: 3vw;
+  bottom: 3vh;
+  color: #f1d398;
+  background: #08080a;
+}

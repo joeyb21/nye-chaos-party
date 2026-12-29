@@ -232,3 +232,9 @@ form p {
 #hide[hidden] + form {
   display: none;
 }
+.tv-link {
+  color: #efd099;
+  display: block;
+  text-align: center;
+  margin: -10px 0 24px;
+}
