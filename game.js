@@ -25,14 +25,43 @@ function chooseTarget(person, roster) {
   )[0];
 }
 
-function assign(person, target, deck) {
+// Update aggregate counts in the same revision as the private assignment.
+// Counts are shared across late arrivals and simultaneous completions.
+function assign(person, target, deck, counts, changes) {
   const log = person.log || [];
-  const keys = shuffle(Object.keys(deck));
-  const options =
-    keys.length > 1 ? keys.filter((id) => id !== person.current?.task) : keys;
-  const uses = (id) => log.filter((item) => item.task === id).length;
-  const task = options.sort((a, b) => uses(a) - uses(b))[0];
-  if (!task) throw Error("Add at least one mission first.");
+  const previous = person.current?.task;
+  const tasks = shuffle(Object.keys(deck));
+  if (!tasks.length) throw Error("Add at least one mission first.");
+
+  const personal = {};
+  for (const entry of log)
+    personal[entry.task] = (personal[entry.task] || 0) + 1;
+  function update(id, active, draws, starts) {
+    const old = counts[id];
+    counts[id] = {
+      active: Math.max(0, (old?.active || 0) + active),
+      draws: (old?.draws || 0) + draws,
+      starts: (old?.starts || 0) + starts,
+    };
+    changes["state/missions/" + id] = counts[id];
+  }
+  if (previous && counts[previous]) update(previous, -1, 0, 0);
+
+  // Shuffle first so equally good choices remain random.
+  const options = tasks.filter((id) => tasks.length === 1 || id !== previous);
+  options.sort((a, b) => {
+    const left = counts[a],
+      right = counts[b];
+    const starters = previous ? 0 : (left?.starts || 0) - (right?.starts || 0);
+    return (
+      starters ||
+      (left?.active || 0) - (right?.active || 0) ||
+      (personal[a] || 0) - (personal[b] || 0) ||
+      (left?.draws || 0) - (right?.draws || 0)
+    );
+  });
+  const task = options[0];
+  update(task, 1, 1, previous ? 0 : 1);
   return {
     ...person,
     round: log.length + 1,
@@ -44,9 +73,16 @@ function initialAssignments(people, roster, deck) {
   const order = shuffle(Object.keys(people));
   if (order.length < 2) throw Error("At least two guests need to join.");
   const changes = {};
+  const counts = {};
   for (const [i, key] of order.entries()) {
     const target = people[order[(i + 1) % order.length]].id;
-    changes["people/" + key] = assign(people[key], target, deck);
+    changes["people/" + key] = assign(
+      people[key],
+      target,
+      deck,
+      counts,
+      changes,
+    );
     changes["state/roster/" + target] = { ...roster[target], hits: 1 };
   }
   return changes;

@@ -130,7 +130,7 @@ async function join() {
   const name = el("name").value.trim().replace(/\s+/g, " ");
   if (!name) throw Error("Enter your name.");
   const id = randomKey();
-  await commit(async ({ roster, rev }) => {
+  await commit(async ({ roster, rev, missions = {} }) => {
     const [mode, existing] = await Promise.all([getPhase(), getPlayer()]);
     if (existing || mode === "ended") return;
     if (
@@ -147,7 +147,7 @@ async function join() {
     let person = { id };
     if (mode === "live") {
       const target = chooseTarget(person, roster);
-      person = assign(person, target, await getDeck());
+      person = assign(person, target, await getDeck(), missions, updates);
       updates["state/roster/" + target + "/hits"] = roster[target].hits + 1;
     }
     updates["people/" + token] = person;
@@ -214,7 +214,7 @@ function showMission(person, roster) {
       if (written && !answer) throw Error("Enter an answer.");
       const image = photo ? await compressPhoto(proof.files[0]) : null;
       const photoId = image ? randomKey() : null;
-      await commit(async ({ roster }) => {
+      await commit(async ({ roster, missions = {} }) => {
         const [mode, latest, deck] = await Promise.all([
           getPhase(),
           getPlayer(),
@@ -232,9 +232,15 @@ function showMission(person, roster) {
         const log = [...(latest.log || []), record];
         const target = chooseTarget(latest, roster);
         const result = {
-          ["people/" + token]: assign({ ...latest, log }, target, deck),
           ["state/roster/" + target + "/hits"]: roster[target].hits + 1,
         };
+        result["people/" + token] = assign(
+          { ...latest, log },
+          target,
+          deck,
+          missions,
+          result,
+        );
         if (image) result["photos/" + photoId] = image;
         return result;
       });
@@ -389,6 +395,7 @@ function hostControls() {
       "control/reveal": null,
       "state/gameId": randomKey(),
       "state/roster": null,
+      "state/missions": null,
       people: null,
       photos: null,
     }));

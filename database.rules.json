@@ -31,7 +31,13 @@
               ".validate": "$id.matches(/^[a-f0-9]{40}$/) && newData.child('name').isString() && newData.child('name').val().length <= 32 && newData.child('hits').isNumber() && newData.child('joined').isNumber()"
             }
           },
-          ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val()"
+          ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val()",
+          "missions": {
+            "$task": {
+              ".write": "root.child('targets').child($party).child('control/phase').val() == 'live' && newData.exists() && (data.exists() || root.child('targets').child($party).child('control/deck').child($task).exists())",
+              ".validate": "newData.hasChildren(['active','draws','starts']) && newData.child('active').isNumber() && newData.child('draws').isNumber() && newData.child('starts').isNumber() && newData.child('active').val() >= 0 && newData.child('active').val() <= newData.child('draws').val() && newData.child('starts').val() >= 0 && newData.child('starts').val() <= newData.child('draws').val()"
+            }
+          }
         },
         "people": {
           ".read": "query.orderByKey && query.endAt == 'z' + root.child('targets').child($party).child('control/editor').val()",
