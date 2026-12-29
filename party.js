@@ -118,15 +118,72 @@ async function commit(build) {
   throw Error("The lobby is busy. Please try again.");
 }
 function welcome() {
-  view.innerHTML =
-    '<p>One guest. One secret mission.<br>Pull it off to get your next target.</p><form><label for="name">Your name</label><input id="name" placeholder="First name or nickname" autocomplete="given-name" required maxlength="32"><button>Join the party ✦</button></form><small>Evidence is shared at the final reveal</small>';
+  view.innerHTML = `
+  <p>One guest. One secret mission.<br>Pull it off to get your next target.</p>
+  <form>
+    <label for="name">Your name</label>
+    <input id="name" placeholder="First name or nickname" autocomplete="given-name" required maxlength="32">
+    <fieldset>
+      <legend>Your selfie</legend>
+      <div class="selfie-input">
+        <img id="preview" alt="Selfie preview" hidden>
+        <div>
+          <button type="button" class="secondary" id="camera">Take a selfie</button>
+          <button type="button" id="gallery">Choose a photo</button>
+        </div>
+      </div>
+      <input id="front" hidden type="file" accept="image/*" capture="user">
+      <input id="file" hidden type="file" accept="image/*">
+      <div id="selfie-note" role="status">Guests will see your photo when you’re their target.</div>
+    </fieldset>
+    <button type="submit">Join the party ✦</button>
+  </form>
+  <small>Evidence is shared at the final reveal</small>`;
+  const submit = view.querySelector("button[type=submit]");
+  const preview = el("preview");
+  const note = el("selfie-note");
+  let selection = 0;
+  for (const [button, input] of [
+    ["camera", "front"],
+    ["gallery", "file"],
+  ]) {
+    const picker = el(input);
+    el(button).onclick = () => picker.click();
+    picker.onchange = async () => {
+      const file = picker.files[0];
+      if (!file) return;
+      const attempt = ++selection;
+      submit.disabled = true;
+      note.textContent = "Preparing your selfie…";
+      try {
+        const data = await compressPhoto(file, 640);
+        if (attempt !== selection) return;
+        preview.src = data;
+        preview.hidden = false;
+        el("camera").textContent = "Retake selfie";
+        note.textContent =
+          "Guests will see your photo when you’re their target.";
+      } catch (e) {
+        if (attempt === selection) note.textContent = e.message;
+      } finally {
+        picker.value = "";
+        if (attempt === selection) submit.disabled = false;
+      }
+    };
+  }
   view.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
+    if (submit.disabled) return;
+    if (preview.hidden) {
+      note.textContent = "Take a selfie or choose a photo to join.";
+      el("camera").focus();
+      return;
+    }
     soundOn();
-    run(join, view.querySelector("button"));
+    run(() => join(preview.src), submit);
   };
 }
-async function join() {
+async function join(image) {
   const name = el("name").value.trim().replace(/\s+/g, " ");
   if (!name) throw Error("Enter your name.");
   const id = randomKey();
@@ -143,6 +200,7 @@ async function join() {
       );
     const updates = {
       ["state/roster/" + id]: { name, hits: 0, joined: rev + 1 },
+      ["portraits/" + id]: { image },
     };
     let person = { id };
     if (mode === "live") {
@@ -161,6 +219,32 @@ function hide(person, roster) {
     safe(roster[person.id].name) +
     "</h2></article><button>Show my mission</button>";
   view.querySelector("button").onclick = () => showMission(person, roster);
+}
+async function showPortrait(target, card) {
+  const img = document.createElement("img");
+  img.className = "portrait";
+  img.alt = "Your target";
+  try {
+    const data = await request(
+      "/portraits/" + target,
+      null,
+      "?orderBy=%22%24key%22&startAt=%22" + token + "%22",
+    );
+    if (!data?.image?.startsWith("data:image/jpeg;base64,")) return;
+    img.src = data.image;
+    await img.decode();
+    if (card.isConnected) card.querySelector("h2").before(img);
+  } catch {
+    if (!card.isConnected) return;
+    const retry = document.createElement("button");
+    retry.className = "secondary";
+    retry.textContent = "Retry target photo";
+    retry.onclick = () => {
+      retry.remove();
+      showPortrait(target, card);
+    };
+    card.querySelector("h2").before(retry);
+  }
 }
 function showMission(person, roster) {
   const current = person.current;
@@ -191,6 +275,7 @@ function showMission(person, roster) {
     (written || photo ? "Submit evidence" : "Mission complete") +
     " & get next target</button></form>";
   const card = view.querySelector("article");
+  showPortrait(current.target, card);
   el("hide").onclick = () => {
     card.hidden = true;
     el("hide").hidden = true;
@@ -280,7 +365,11 @@ function listGuests(roster, people) {
         await commit(async () => {
           if ((await getPhase()) !== "lobby")
             throw Error("Game already started.");
-          return { ["state/roster/" + p.id]: null, ["people/" + key]: null };
+          return {
+            ["state/roster/" + p.id]: null,
+            ["people/" + key]: null,
+            ["portraits/" + p.id]: null,
+          };
         });
         await refreshRoster();
       });
@@ -398,6 +487,7 @@ function hostControls() {
       "state/missions": null,
       people: null,
       photos: null,
+      portraits: null,
     }));
     await display();
     window.scrollTo(0, 0);

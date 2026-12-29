@@ -303,3 +303,56 @@ body:has(#host-controls) {
 #view > .leaderboard {
   margin-top: 18px;
 }
+input[hidden] {
+  display: none;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 18px 0;
+}
+legend {
+  font: 12px DM;
+  letter-spacing: 0.2em;
+  color: #efd099;
+  text-transform: uppercase;
+  padding: 0;
+  margin-bottom: 8px;
+}
+.selfie-input {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.selfie-input div {
+  flex: 1;
+}
+#camera {
+  padding: 12px;
+}
+#gallery {
+  margin-top: 4px;
+  padding: 6px;
+  border: 0;
+  color: #efd099;
+  background: transparent;
+  text-decoration: underline;
+}
+#selfie-note {
+  font-size: 14px;
+  color: #cbc9cd;
+}
+#preview {
+  width: 84px;
+  height: 84px;
+  border: 1px solid #edcd98;
+  border-radius: 50%;
+  object-fit: cover;
+}
+article .portrait {
+  display: block;
+  width: 100%;
+  height: clamp(150px, 26vh, 260px);
+  object-fit: contain;
+  margin: 14px auto 0;
+}

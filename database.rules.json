@@ -57,6 +57,14 @@
             ".write": "root.child('targets').child($party).child('control/phase').val() == 'live' && !data.exists() && newData.isString() && newData.val().length < 550000 && newData.val().beginsWith('data:image/jpeg;base64,')"
           },
           ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && newData.parent().child('control/phase').val() == 'lobby' && !newData.exists()"
+        },
+        "portraits": {
+          ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && newData.parent().child('control/phase').val() == 'lobby' && !newData.exists()",
+          "$id": {
+            ".read": "root.child('targets').child($party).child('control/phase').val() == 'live' && query.orderByKey && query.startAt != null && root.child('targets').child($party).child('people').child(query.startAt).child('current/target').val() == $id",
+            ".write": "(newData.parent().parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && !newData.exists()) || (!data.exists() && !root.child('targets').child($party).child('state/roster').child($id).exists() && newData.parent().parent().child('state/roster').child($id).exists() && newData.exists())",
+            ".validate": "newData.child('image').isString() && newData.child('image').val().length < 550000 && newData.child('image').val().beginsWith('data:image/jpeg;base64,')"
+          }
         }
       }
     }

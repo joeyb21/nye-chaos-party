@@ -88,7 +88,7 @@ function initialAssignments(people, roster, deck) {
   return changes;
 }
 
-async function compressPhoto(file) {
+async function compressPhoto(file, maxSize = 1280) {
   if (!file) throw Error("Choose a photo first.");
   const photo = new Image();
   const url = URL.createObjectURL(file);
@@ -96,7 +96,8 @@ async function compressPhoto(file) {
     photo.src = url;
     await photo.decode();
     const canvas = document.createElement("canvas");
-    for (const max of [1280, 1024, 800, 640]) {
+    for (const max of [1280, 1024, 800, 640, 480]) {
+      if (max > maxSize) continue;
       const scale = Math.min(
         1,
         max / Math.max(photo.naturalWidth, photo.naturalHeight),
