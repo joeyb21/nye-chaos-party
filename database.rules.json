@@ -2,7 +2,7 @@
   "rules": {
     "targets": {
       "$party": {
-        ".validate": "newData.child('state/rev').val() == data.child('state/rev').val() + 1",
+        ".validate": "newData.child('state/rev').val() == data.child('state/rev').val() + 1 && (newData.child('state/gameId').val() == data.child('state/gameId').val() || (newData.child('state/gameId').val() != null && newData.child('history').child(data.child('control/editor').val()).child('games').child(newData.child('state/gameId').val()).child('revision').val() == data.child('state/rev').val() && newData.child('history').child(data.child('control/editor').val()).child('index').child(newData.child('state/gameId').val()).exists()))",
         "auth": {
           "$key": {
             ".write": "$key == root.child('targets').child($party).child('control/editor').val() && newData.isString()"
@@ -49,27 +49,24 @@
               ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{40}$/)"
             }
           },
-          ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && newData.parent().child('control/phase').val() == 'lobby' && !newData.exists()"
+          ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && newData.parent().child('state/gameId').val() != root.child('targets').child($party).child('state/gameId').val()"
         },
         "photos": {
           "$photo": {
-            ".read": "root.child('targets').child($party).child('control/phase').val() == 'ended'",
+            ".read": "root.child('targets').child($party).child('control/phase').val() == 'ended' && (!root.child('targets').child($party).child('history').exists() || root.child('targets').child($party).child('control/evidence').child($photo).val() == true)",
             ".write": "root.child('targets').child($party).child('control/phase').val() == 'live' && !data.exists() && newData.isString() && newData.val().length < 550000 && newData.val().beginsWith('data:image/jpeg;base64,')"
-          },
-          ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && newData.parent().child('control/phase').val() == 'lobby' && !newData.exists()"
+          }
         },
         "portraits": {
-          ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && newData.parent().child('control/phase').val() == 'lobby' && !newData.exists()",
           "$id": {
-            ".read": "(root.child('targets').child($party).child('control/phase').val() == 'live' && query.orderByKey && query.startAt != null && root.child('targets').child($party).child('people').child(query.startAt).child('current/target').val() == $id) || (root.child('targets').child($party).child('control/phase').val() == 'ended' && root.child('targets').child($party).child('control/podium').child($id).val() == true)",
-            ".write": "(newData.parent().parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && !newData.exists()) || (!data.exists() && !root.child('targets').child($party).child('state/roster').child($id).exists() && newData.parent().parent().child('state/roster').child($id).exists() && newData.exists())",
+            ".read": "root.child('targets').child($party).child('state/roster').child($id).exists() && ((root.child('targets').child($party).child('control/phase').val() == 'live' && query.orderByKey && query.startAt != null && root.child('targets').child($party).child('people').child(query.startAt).child('current/target').val() == $id) || (root.child('targets').child($party).child('control/phase').val() == 'ended' && root.child('targets').child($party).child('control/podium').child($id).val() == true))",
+            ".write": "(!data.exists() && !root.child('targets').child($party).child('state/roster').child($id).exists() && newData.parent().parent().child('state/roster').child($id).exists() && newData.exists())",
             ".validate": "newData.child('image').isString() && newData.child('image').val().length < 550000 && newData.child('image').val().beginsWith('data:image/jpeg;base64,')"
           }
         },
         "videos": {
-          ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && newData.parent().child('control/phase').val() == 'lobby' && !newData.exists()",
           "$id": {
-            ".read": "root.child('targets').child($party).child('control/phase').val() == 'ended'",
+            ".read": "root.child('targets').child($party).child('control/phase').val() == 'ended' && (!root.child('targets').child($party).child('history').exists() || root.child('targets').child($party).child('control/evidence').child($id).val() == true)",
             ".write": "root.child('targets').child($party).child('control/phase').val() == 'live' && !data.exists() && newData.exists()",
             ".validate": "$id.matches(/^[a-f0-9]{40}$/) && newData.hasChildren(['mime','parts'])",
             "mime": {
@@ -82,6 +79,21 @@
             },
             "$other": {
               ".validate": false
+            }
+          }
+        },
+        "history": {
+          "$host": {
+            ".read": "$host == root.child('targets').child($party).child('control/editor').val()",
+            "index": {
+              "$key": {
+                ".write": "$host == root.child('targets').child($party).child('control/editor').val() && !data.exists() && newData.exists() && $key == newData.parent().parent().parent().parent().child('state/gameId').val()"
+              }
+            },
+            "games": {
+              "$key": {
+                ".write": "$host == root.child('targets').child($party).child('control/editor').val() && !data.exists() && newData.exists() && $key == newData.parent().parent().parent().parent().child('state/gameId').val()"
+              }
             }
           }
         }

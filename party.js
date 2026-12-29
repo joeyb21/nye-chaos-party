@@ -141,7 +141,7 @@ function welcome() {
     </fieldset>
     <button type="submit">Join the party ✦</button>
   </form>
-  <small>Evidence is shared at the final reveal</small>`;
+  <small>Evidence is shared at the reveal and saved with the game</small>`;
   const submit = view.querySelector("button[type=submit]");
   const preview = el("preview");
   const note = el("selfie-note");
@@ -387,7 +387,6 @@ function listGuests(roster, people) {
           return {
             ["state/roster/" + p.id]: null,
             ["people/" + key]: null,
-            ["portraits/" + p.id]: null,
           };
         });
         await refreshRoster();
@@ -479,7 +478,133 @@ function editTask(id, task) {
     });
   return form;
 }
+function revealChanges(roster, people) {
+  const reveal = Object.values(people).map(({ id, log, current }) => ({
+    id,
+    log: log || [],
+    current,
+  }));
+  const podium = Object.fromEntries(
+    rankPlayers(roster, reveal)
+      .slice(0, 3)
+      .map((p) => [p.id, true]),
+  );
+  const evidence = {};
+  for (const person of reveal) {
+    for (const item of person.log) {
+      if (item.photo) evidence[item.photo] = true;
+      if (item.video) evidence[item.video] = true;
+    }
+  }
+  return {
+    "control/reveal": reveal,
+    "control/podium": podium,
+    "control/evidence": evidence,
+  };
+}
+
+// Commit the outgoing game and its replacement together. The revision guard
+// retries if a guest submits evidence while the host is switching games.
+async function switchGame(saved) {
+  const key = randomKey();
+  const path = "history/" + host;
+  await commit(async ({ roster, missions, rev }) => {
+    const [mode, deck, people] = await Promise.all([
+      getPhase(),
+      getDeck(),
+      getPeople(),
+    ]);
+    const snapshot = {
+      phase: mode,
+      deck,
+      people,
+      roster,
+      revision: rev,
+      missions: missions || {},
+    };
+    const summary = {
+      at: { ".sv": "timestamp" },
+      phase: mode,
+      players: Object.keys(people).length,
+      completed: Object.values(people).reduce(
+        (n, p) => n + (p.log?.length || 0),
+        0,
+      ),
+      reason: saved ? "restore" : "restart",
+    };
+    const next = saved || { phase: "lobby", deck };
+    return {
+      [path + "/index/" + key]: summary,
+      [path + "/games/" + key]: snapshot,
+      "state/gameId": key,
+      "state/roster": next.roster || null,
+      "state/missions": next.missions || null,
+      people: next.people || null,
+      "control/phase": next.phase,
+      "control/deck": next.deck,
+      ...(next.phase === "ended"
+        ? revealChanges(next.roster, next.people)
+        : {
+            "control/reveal": null,
+            "control/podium": null,
+            "control/evidence": null,
+          }),
+    };
+  });
+  await display();
+  window.scrollTo(0, 0);
+}
+
+async function gameHistory() {
+  const path = "/history/" + host;
+  const index = (await request(path + "/index")) || {};
+  const dialog = document.createElement("dialog");
+  dialog.id = "history";
+  dialog.setAttribute("aria-labelledby", "history-title");
+  dialog.innerHTML =
+    '<header><h2 id="history-title">Game history</h2><button class="secondary">Close</button></header>';
+  dialog.querySelector("button").onclick = () => dialog.close();
+  dialog.onclose = () => dialog.remove();
+  const entries = Object.entries(index).sort(([, a], [, b]) => b.at - a.at);
+  if (!entries.length)
+    dialog.append("Your first saved game will appear here when you restart.");
+  for (const [id, summary] of entries) {
+    const row = document.createElement("article");
+    const time = new Date(summary.at).toLocaleString();
+    const label = {
+      lobby: "Lobby",
+      live: "In progress",
+      ended: "Final reveal",
+    }[summary.phase];
+    row.innerHTML =
+      "<label></label><div></div><p></p><button>Restore game</button>";
+    row.querySelector("label").textContent =
+      label + " · Before " + summary.reason;
+    row.querySelector("div").textContent = time;
+    row.querySelector("p").textContent =
+      summary.players + " joined · " + summary.completed + " completed";
+    action(row.querySelector("button"), async () => {
+      if (
+        !confirm(
+          "Restore the game saved " +
+            time +
+            "? The current game will be saved first. Everyone will switch to the restored game and its mission list.",
+        )
+      )
+        return;
+      const saved = await request(path + "/games/" + id);
+      if (!saved?.deck || !saved.phase)
+        throw Error("Could not load that game. Please try again.");
+      await switchGame(saved);
+      dialog.close();
+    });
+    dialog.append(row);
+  }
+  document.body.append(dialog);
+  dialog.showModal();
+}
 function hostControls() {
+  el("history")?.close();
   let bar = el("host-controls");
   if (!bar) {
     bar = document.createElement("div");
@@ -487,31 +612,19 @@ function hostControls() {
     document.body.append(bar);
   }
   bar.innerHTML =
-    '<button id="restart" class="secondary">Restart game</button><button id="end">End game & reveal</button>';
+    '<button id="saved-games" class="secondary">Game history</button><button id="restart" class="secondary">Restart game</button><button id="end">End game & reveal</button>';
   el("end").disabled = phase !== "live";
   if (phase === "ended") el("end").textContent = "Game ended";
   action(el("end"), () => changePhase(false));
+  action(el("saved-games"), gameHistory);
   action(el("restart"), async () => {
     if (
       !confirm(
-        "Restart with an empty lobby? This permanently clears all players, assignments, answers, photos and videos. Saved missions and the QR code stay the same.",
+        "Save this game to Game history and restart with an empty lobby? Your saved missions and QR code stay the same.",
       )
     )
       return;
-    await commit(async () => ({
-      "control/phase": "lobby",
-      "control/reveal": null,
-      "state/gameId": randomKey(),
-      "state/roster": null,
-      "state/missions": null,
-      people: null,
-      photos: null,
-      videos: null,
-      "control/podium": null,
-      portraits: null,
-    }));
-    await display();
-    window.scrollTo(0, 0);
+    await switchGame();
   });
 }
 async function admin(state) {
@@ -561,21 +674,7 @@ async function changePhase(waiting) {
         ...initialAssignments(all, roster, tasks),
         "control/phase": "live",
       };
-    const reveal = Object.values(all).map(({ id, log, current }) => ({
-      id,
-      log: log || [],
-      current,
-    }));
-    const podium = Object.fromEntries(
-      rankPlayers(roster, reveal)
-        .slice(0, 3)
-        .map((p) => [p.id, true]),
-    );
-    return {
-      "control/phase": "ended",
-      "control/reveal": reveal,
-      "control/podium": podium,
-    };
+    return { "control/phase": "ended", ...revealChanges(roster, all) };
   });
   await display(true);
   window.scrollTo(0, 0);

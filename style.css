@@ -385,3 +385,44 @@ article a,
 #standing a {
   color: #f8d9a2;
 }
+#history {
+  width: min(92%, 440px);
+  max-height: 80dvh;
+  border: 1px solid #927548;
+  color: #fff;
+  background: #101014;
+  padding: 0 16px 16px;
+  border-radius: 16px;
+}
+#history::backdrop {
+  background: #000c;
+}
+#history header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #101014;
+  position: sticky;
+  top: 0;
+  padding: 8px 0;
+}
+#history header button {
+  width: auto;
+  padding: 8px 12px;
+}
+#history article {
+  padding: 16px;
+  margin-bottom: 12px;
+}
+#history p {
+  margin: 6px 0 15px;
+}
+#host-controls {
+  width: min(100%, 560px);
+  gap: 6px;
+  padding-inline: 8px;
+}
+#host-controls button {
+  padding: 10px 5px;
+  line-height: 1.25;
+}
