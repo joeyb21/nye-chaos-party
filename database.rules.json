@@ -9,7 +9,7 @@
           }
         },
         "control": {
-          ".write": "newData.parent().child('auth').child(data.child('editor').val()).val() == newData.child('stamp').val() && data.exists() && newData.child('editor').val() == data.child('editor').val() && newData.child('stamp').val() != data.child('stamp').val()",
+          ".write": "newData.child('stamp').isString() && newData.parent().child('auth').child(data.child('editor').val()).val() == newData.child('stamp').val() && data.exists() && newData.child('editor').val() == data.child('editor').val() && newData.child('stamp').val() != data.child('stamp').val()",
           "phase": {
             ".read": true
           },
@@ -30,7 +30,8 @@
               ".write": "newData.parent().parent().parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() || ((root.child('targets').child($party).child('control/phase').val() == 'lobby' || root.child('targets').child($party).child('control/phase').val() == 'live') && newData.exists() && (!data.exists() || (newData.child('name').val() == data.child('name').val() && newData.child('joined').val() == data.child('joined').val() && newData.child('hits').val() == data.child('hits').val()+1)))",
               ".validate": "$id.matches(/^[a-f0-9]{40}$/) && newData.child('name').isString() && newData.child('name').val().length <= 32 && newData.child('hits').isNumber() && newData.child('joined').isNumber()"
             }
-          }
+          },
+          ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val()"
         },
         "people": {
           ".read": "query.orderByKey && query.endAt == 'z' + root.child('targets').child($party).child('control/editor').val()",
@@ -41,13 +42,15 @@
             "id": {
               ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{40}$/)"
             }
-          }
+          },
+          ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && newData.parent().child('control/phase').val() == 'lobby' && !newData.exists()"
         },
         "photos": {
           "$photo": {
             ".read": "root.child('targets').child($party).child('control/phase').val() == 'ended'",
             ".write": "root.child('targets').child($party).child('control/phase').val() == 'live' && !data.exists() && newData.isString() && newData.val().length < 550000 && newData.val().beginsWith('data:image/jpeg;base64,')"
-          }
+          },
+          ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && newData.parent().child('control/phase').val() == 'lobby' && !newData.exists()"
         }
       }
     }

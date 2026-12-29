@@ -69,6 +69,7 @@ const getState = () => request("/state");
 const getPhase = () => request("/control/phase");
 const getDeck = () => request("/control/deck");
 let phase,
+  gameId,
   revision,
   busy = false,
   refreshing = false;
@@ -92,6 +93,10 @@ async function run(fn, button) {
 async function commit(build) {
   for (let n = 0; n < 30; n++) {
     const state = await getState();
+    if (state.gameId !== gameId) {
+      await display();
+      return;
+    }
     state.roster ??= {};
     const changes = await build(state);
     if (!changes) return;
@@ -215,7 +220,12 @@ function showMission(person, roster) {
           getPlayer(),
           getDeck(),
         ]);
-        if (mode !== "live" || latest.round !== person.round) return;
+        if (
+          mode !== "live" ||
+          latest?.id !== person.id ||
+          latest.round !== person.round
+        )
+          return;
         const record = { ...current };
         if (answer) record.answer = answer;
         if (image) record.photo = photoId;
@@ -355,6 +365,37 @@ function editTask(id, task) {
     });
   return form;
 }
+function hostControls() {
+  let bar = el("host-controls");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "host-controls";
+    document.body.append(bar);
+  }
+  bar.innerHTML =
+    '<button id="restart" class="secondary">Restart game</button><button id="end">End game & reveal</button>';
+  el("end").disabled = phase !== "live";
+  if (phase === "ended") el("end").textContent = "Game ended";
+  action(el("end"), () => changePhase(false));
+  action(el("restart"), async () => {
+    if (
+      !confirm(
+        "Restart with an empty lobby? This permanently clears all players, assignments, answers and uploaded photos. Saved missions and the QR code stay the same.",
+      )
+    )
+      return;
+    await commit(async () => ({
+      "control/phase": "lobby",
+      "control/reveal": null,
+      "state/gameId": randomKey(),
+      "state/roster": null,
+      people: null,
+      photos: null,
+    }));
+    await display();
+    window.scrollTo(0, 0);
+  });
+}
 async function admin(state) {
   const [people, deck] = await Promise.all([getPeople(), getDeck()]);
   const waiting = phase === "lobby";
@@ -362,9 +403,9 @@ async function admin(state) {
   view.innerHTML =
     "<label>Host · " +
     (waiting ? "Lobby" : "Game in progress") +
-    '</label><div id="guests"></div><button id="change">' +
-    (waiting ? "Start game" : "End game & reveal") +
-    '</button><a class="tv-link" target="_blank" rel="noopener noreferrer" href="tv.html#' +
+    '</label><div id="guests"></div>' +
+    (waiting ? '<button id="change">Start game</button>' : "") +
+    '<a class="tv-link" target="_blank" rel="noopener noreferrer" href="tv.html#' +
     party +
     '">Open TV display ↗</a><h2 id="count">' +
     Object.keys(deck).length +
@@ -373,42 +414,44 @@ async function admin(state) {
   el("editors").append(editTask());
   for (const [id, t] of Object.entries(deck))
     el("editors").append(editTask(id, t));
-  action(el("change"), async () => {
-    if (
-      [...view.querySelectorAll("[role=status]")].some(
-        (s) => s.textContent === "Unsaved changes",
-      )
+  hostControls();
+  if (waiting) action(el("change"), () => changePhase(true));
+}
+async function changePhase(waiting) {
+  const unsaved = [...view.querySelectorAll("[role=status]")].some(
+    (s) => s.textContent === "Unsaved changes",
+  );
+  if (waiting && unsaved) throw Error("Save your edits first.");
+  if (
+    !confirm(
+      waiting
+        ? "Start now? Late arrivals can still join."
+        : (unsaved ? "Unsaved edits will be lost. " : "") +
+            "End the game and share all missions and submitted evidence with everyone who has the party link? This is final.",
     )
-      throw Error("Save your edits first.");
-    if (
-      !confirm(
-        waiting
-          ? "Start now? Late arrivals can still join."
-          : "End the game and share all missions and submitted evidence with everyone who has the party link? This is final.",
-      )
-    )
-      return;
-    await commit(async ({ roster }) => {
-      const [mode, all, tasks] = await Promise.all([
-        getPhase(),
-        getPeople(),
-        getDeck(),
-      ]);
-      if (mode !== phase) return;
-      if (waiting)
-        return {
-          ...initialAssignments(all, roster, tasks),
-          "control/phase": "live",
-        };
-      const reveal = Object.values(all).map(({ id, log, current }) => ({
-        id,
-        log: log || [],
-        current,
-      }));
-      return { "control/phase": "ended", "control/reveal": reveal };
-    });
-    await display(true);
+  )
+    return;
+  await commit(async ({ roster }) => {
+    const [mode, all, tasks] = await Promise.all([
+      getPhase(),
+      getPeople(),
+      getDeck(),
+    ]);
+    if (mode !== phase) return;
+    if (waiting)
+      return {
+        ...initialAssignments(all, roster, tasks),
+        "control/phase": "live",
+      };
+    const reveal = Object.values(all).map(({ id, log, current }) => ({
+      id,
+      log: log || [],
+      current,
+    }));
+    return { "control/phase": "ended", "control/reveal": reveal };
   });
+  await display(true);
+  window.scrollTo(0, 0);
 }
 function finalReveal(roster, people, index = 0) {
   view.className = "";
@@ -469,10 +512,16 @@ async function display(fresh = false) {
   const [mode, state] = await Promise.all([getPhase(), getState()]);
   if (!mode || !state) throw Error("Check your party link.");
   const roster = state.roster || {};
+  if (!host && mode === "lobby") localStorage.removeItem("started-" + party);
+  gameId = state.gameId;
   phase = mode;
   revision = state.rev;
   if (phase === "ended") {
     try {
+      if (host) {
+        await getPeople();
+        hostControls();
+      }
       return finalReveal(roster, await request("/control/reveal"));
     } catch (err) {
       phase = null;
@@ -492,12 +541,18 @@ async function display(fresh = false) {
   } else hide(person, roster);
 }
 async function check() {
-  if (document.hidden || busy || refreshing || phase === "ended") return;
+  if (document.hidden || busy || refreshing) return;
   refreshing = true;
   try {
-    const mode = await getPhase();
+    const [mode, activeGame] = await Promise.all([
+      getPhase(),
+      request("/state/gameId"),
+    ]);
     if (busy) return;
-    if (mode !== phase) {
+    if ((activeGame ?? undefined) !== gameId) {
+      await display(true);
+      window.scrollTo(0, 0);
+    } else if (mode !== phase) {
       if (!host && mode === "live" && el("name") && !(await getPlayer()))
         phase = mode;
       else await display(true);

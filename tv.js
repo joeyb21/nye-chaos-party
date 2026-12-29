@@ -3,6 +3,7 @@ const party = location.hash.slice(1).split("/")[0];
 const database =
   "https://nye-chaos-jb21-default-rtdb.firebaseio.com/targets/" + party;
 let slides = [];
+let revealedGame;
 let current = 0;
 let paused = false;
 let slideTimer, controlsTimer, pollTimer;
@@ -37,14 +38,30 @@ async function read(path) {
   }
 }
 async function checkPhase() {
-  if (checking || slides.length) return;
+  if (checking) return;
   checking = true;
   clearTimeout(pollTimer);
   try {
     const phase = await read("/control/phase");
     if (!phase) throw Error();
     element("notice").textContent = "";
+    const activeGame = phase === "ended" ? await read("/state/gameId") : null;
+    if (slides.length && phase === "ended" && activeGame === revealedGame)
+      return;
+    if (slides.length) {
+      clearTimeout(slideTimer);
+      slides = [];
+      paused = false;
+      element("pause").textContent = "Pause";
+      element("photo").removeAttribute("src");
+      for (const id of ["position", "guest", "task", "result", "answer"])
+        element(id).textContent = "";
+      element("show").hidden = true;
+      element("playback").hidden = true;
+      element("poster").hidden = false;
+    }
     if (phase !== "ended") return;
+    revealedGame = activeGame;
     const [roster, people] = await Promise.all([
       read("/state/roster"),
       read("/control/reveal"),
@@ -90,7 +107,7 @@ async function checkPhase() {
     element("notice").textContent = "Reconnecting…";
   } finally {
     checking = false;
-    if (!slides.length) pollTimer = setTimeout(checkPhase, 3500);
+    pollTimer = setTimeout(checkPhase, 3500);
   }
 }
 function schedule() {

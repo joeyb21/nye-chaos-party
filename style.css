@@ -236,5 +236,30 @@ form p {
   color: #efd099;
   display: block;
   text-align: center;
-  margin: -10px 0 24px;
+  margin: 12px 0 24px;
+}
+body:has(#host-controls) {
+  padding-bottom: calc(90px + env(safe-area-inset-bottom));
+}
+#host-controls {
+  position: fixed;
+  z-index: 3;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  width: min(100%, 500px);
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid #554733;
+  background: #0e0e12;
+}
+#host-controls button {
+  margin: 0;
+  padding: 14px 6px;
+  font-size: clamp(14px, 4vw, 16px);
+}
+#restart {
+  color: #ffccbd;
+  border-color: #88574b;
 }
