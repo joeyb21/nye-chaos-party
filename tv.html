@@ -4,11 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>NYE Chaos Party · TV</title>
-    <link rel="stylesheet" href="style.css" />
-    <link rel="stylesheet" href="tv.css" />
+    <link rel="stylesheet" href="style.css?v=6" />
+    <link rel="stylesheet" href="tv.css?v=3" />
+    <script defer src="leaderboard.js"></script>
     <script defer src="art.js?v=tv"></script>
     <script defer src="qrcode.js"></script>
-    <script defer src="tv.js?v=2"></script>
+    <script defer src="tv.js?v=3"></script>
   </head>
   <body>
     <div id="stage">
@@ -39,7 +40,9 @@
           <div id="loading"></div>
         </div>
       </div>
+      <div id="standing" hidden></div>
     </div>
+    <button id="rankToggle" hidden>Leaderboard</button>
     <nav>
       <div id="playback" hidden>
         <button id="previous" aria-label="Previous mission">←</button>

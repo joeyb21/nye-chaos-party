@@ -263,3 +263,43 @@ body:has(#host-controls) {
   color: #ffccbd;
   border-color: #88574b;
 }
+.leaderboard h2 {
+  font-size: 2.3em;
+  margin: 0;
+}
+.leaderboard ol {
+  padding: 0;
+  margin: 1em 0;
+  list-style: none;
+}
+.leaderboard li {
+  display: grid;
+  grid-template-columns: 3em 1fr auto;
+  align-items: center;
+  text-align: left;
+  padding: 0.8em;
+  border-bottom: 1px solid #413b31;
+  background: #101014;
+  break-inside: avoid;
+}
+.leaderboard strong {
+  color: #c2bdb6;
+}
+.leaderboard span {
+  overflow-wrap: anywhere;
+}
+.leaderboard .winner,
+.leaderboard .winner strong {
+  color: #ffda8f;
+  background: #2d2415;
+}
+.leaderboard b {
+  padding-left: 0.5em;
+  font-variant-numeric: tabular-nums;
+}
+#scores {
+  margin-bottom: 18px;
+}
+#view > .leaderboard {
+  margin-top: 18px;
+}

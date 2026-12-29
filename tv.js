@@ -51,6 +51,10 @@ async function checkPhase() {
     if (slides.length) {
       clearTimeout(slideTimer);
       slides = [];
+      element("standing").replaceChildren();
+      element("standing").hidden = true;
+      element("rankToggle").hidden = true;
+      element("rankToggle").textContent = "Leaderboard";
       paused = false;
       element("pause").textContent = "Pause";
       element("photo").removeAttribute("src");
@@ -98,6 +102,8 @@ async function checkPhase() {
     });
     if (!entries.length) throw Error();
     slides = entries;
+    element("standing").replaceChildren(buildLeaderboard(roster, people));
+    element("rankToggle").hidden = false;
     element("poster").hidden = true;
     element("show").hidden = false;
     element("playback").hidden = false;
@@ -112,7 +118,7 @@ async function checkPhase() {
 }
 function schedule() {
   clearTimeout(slideTimer);
-  if (!paused && slides.length)
+  if (!paused && slides.length && element("standing").hidden)
     slideTimer = setTimeout(() => show(current + 1), 12000);
 }
 async function show(index) {
@@ -174,6 +180,24 @@ document.addEventListener("fullscreenchange", () => {
     ? "Exit full screen"
     : "Full screen";
 });
+element("rankToggle").onclick = () => {
+  const board = element("standing");
+  board.hidden = !board.hidden;
+  element("rankToggle").textContent = board.hidden
+    ? "Leaderboard"
+    : "Back to reveal";
+  element("playback").hidden = !board.hidden;
+  if (!board.hidden) {
+    const content = board.firstElementChild;
+    let size = 42;
+    content.style.fontSize = size + "px";
+    while (content.offsetHeight > 890 && size > 12) {
+      size--;
+      content.style.fontSize = size + "px";
+    }
+  }
+  schedule();
+};
 element("full").onclick = fullscreen;
 element("previous").onclick = () => show(current - 1);
 element("next").onclick = () => show(current + 1);
@@ -181,7 +205,12 @@ element("pause").onclick = toggle;
 addEventListener("keydown", (e) => {
   controls();
   if (e.key === "f" || e.key === "F") fullscreen();
-  if (!slides.length) return;
+  if (
+    !slides.length ||
+    !element("standing").hidden ||
+    (e.target === element("rankToggle") && e.key === " ")
+  )
+    return;
   if (e.key === "ArrowRight") show(current + 1);
   if (e.key === "ArrowLeft") show(current - 1);
   if (e.key === " " || e.key === "MediaPlayPause") {

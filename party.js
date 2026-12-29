@@ -470,8 +470,15 @@ function finalReveal(roster, people, index = 0) {
     people.length +
     "</label><h2>" +
     safe(roster[p.id].name) +
-    '</h2><div class="nav"><button class="secondary">Previous</button><button>Next guest</button></div><div id="story"></div>';
+    '</h2><div class="nav"><button class="secondary">Previous</button><button>Next guest</button></div><button class="secondary" id="scores">Leaderboard</button><div id="story"></div>';
   const [prev, next] = view.querySelectorAll("button");
+  el("scores").onclick = () => {
+    const back = document.createElement("button");
+    back.textContent = "Back to reveal";
+    back.className = "secondary";
+    back.onclick = () => finalReveal(roster, people, index);
+    view.replaceChildren(back, buildLeaderboard(roster, people));
+  };
   prev.disabled = index === 0;
   next.disabled = index === people.length - 1;
   prev.onclick = () => finalReveal(roster, people, index - 1);
