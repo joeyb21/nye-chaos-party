@@ -1,3 +1,5 @@
+const missionLimit = 4;
+
 function shuffle(items) {
   const result = [...items];
   for (let i = result.length - 1; i > 0; i--) {
@@ -23,6 +25,23 @@ function chooseTarget(person, roster) {
   return pool.sort(
     (a, b) => roster[a].hits - roster[b].hits || lastSeen(a) - lastSeen(b),
   )[0];
+}
+
+function completeAssignment(person, record, roster, deck, counts, changes) {
+  const log = [...(person.log || []), record];
+  if (log.length === missionLimit) {
+    const id = person.current.task;
+    if (counts[id]) {
+      changes["state/missions/" + id + "/active"] = Math.max(
+        0,
+        counts[id].active - 1,
+      );
+    }
+    return { id: person.id, round: missionLimit, log };
+  }
+  const target = chooseTarget(person, roster);
+  changes["state/roster/" + target + "/hits"] = roster[target].hits + 1;
+  return assign({ ...person, log }, target, deck, counts, changes);
 }
 
 // Update aggregate counts in the same revision as the private assignment.

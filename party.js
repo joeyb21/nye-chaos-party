@@ -61,6 +61,7 @@ function soundOn() {
 const kinds = {
   none: "Tap to complete",
   photo: "Photo or video",
+  video: "Video upload",
   text: "Written answer",
   perfume: "Perfume name",
   selfie: "Selfie on target’s phone",
@@ -252,6 +253,8 @@ async function showPortrait(target, card) {
 function showMission(person, roster) {
   const current = person.current;
   const photo = current.kind === "photo";
+  const videoRequired = current.kind === "video";
+  const last = person.round === missionLimit;
   const written = ["text", "perfume"].includes(current.kind);
   let evidence = "";
   if (written)
@@ -264,12 +267,18 @@ function showMission(person, roster) {
       "<p>Leave the selfie on their phone. You’ll show it together at the reveal.</p>";
   evidence += photo
     ? '<label for="attachment">Photo or video</label><input type="file" id="attachment" accept="image/*,video/mp4,video/webm,video/quicktime,.mov" required>'
-    : '<label for="attachment">Video (optional)</label><input type="file" id="attachment" accept="video/mp4,video/webm,video/quicktime,.mov">';
+    : '<label for="attachment">' +
+      (videoRequired ? "Video evidence" : "Video (optional)") +
+      '</label><input type="file" id="attachment" accept="video/mp4,video/webm,video/quicktime,.mov"' +
+      (videoRequired ? " required" : "") +
+      ">";
   evidence +=
     "<small>Videos up to 20 MB · Evidence is shared at the reveal</small>";
   view.innerHTML =
     '<article class="reveal"><label>Your target · Mission ' +
     person.round +
+    " of " +
+    missionLimit +
     "</label><h2>" +
     safe(roster[current.target].name) +
     "</h2><div>" +
@@ -277,8 +286,11 @@ function showMission(person, roster) {
     '</div></article><button id="hide" class="secondary">Hide mission</button><form>' +
     evidence +
     "<button>" +
-    (written || photo ? "Submit evidence" : "Mission complete") +
-    " & get next target</button></form>";
+    (written || photo || videoRequired
+      ? "Submit evidence"
+      : "Mission complete") +
+    (last ? " & finish" : " & get next target") +
+    "</button></form>";
   const card = view.querySelector("article");
   showPortrait(current.target, card);
   el("hide").onclick = () => {
@@ -322,21 +334,20 @@ function showMission(person, roster) {
           if (
             mode !== "live" ||
             latest?.id !== person.id ||
-            latest.round !== person.round
+            !latest.current ||
+            latest.round !== person.round ||
+            (latest.log?.length || 0) >= missionLimit
           )
             return;
           const record = { ...current };
           if (answer) record.answer = answer;
           if (image) record.photo = mediaId;
           if (video) record.video = mediaId;
-          const log = [...(latest.log || []), record];
-          const target = chooseTarget(latest, roster);
-          const result = {
-            ["state/roster/" + target + "/hits"]: roster[target].hits + 1,
-          };
-          result["people/" + token] = assign(
-            { ...latest, log },
-            target,
+          const result = {};
+          result["people/" + token] = completeAssignment(
+            latest,
+            record,
+            roster,
             deck,
             missions,
             result,
@@ -395,7 +406,12 @@ function listGuests(roster, people) {
     } else
       row.append(
         document.createTextNode(
-          (p.log?.length || 0) + " done · targeted " + info.hits + "×",
+          (p.log?.length || 0) +
+            "/" +
+            missionLimit +
+            " done · targeted " +
+            info.hits +
+            "×",
         ),
       );
     el("guests").append(row);
@@ -482,7 +498,7 @@ function revealChanges(roster, people) {
   const reveal = Object.values(people).map(({ id, log, current }) => ({
     id,
     log: log || [],
-    current,
+    current: log?.length >= missionLimit ? null : current,
   }));
   const podium = Object.fromEntries(
     rankPlayers(roster, reveal)
@@ -712,7 +728,7 @@ function finalReveal(roster, people, index = 0) {
   next.disabled = index === people.length - 1;
   prev.onclick = () => finalReveal(roster, people, index - 1);
   next.onclick = () => finalReveal(roster, people, index + 1);
-  for (const item of [...(p.log || []), p.current]) {
+  for (const item of [...(p.log || []), p.current].filter(Boolean)) {
     const done = item !== p.current;
     const card = document.createElement("article");
     card.innerHTML =
@@ -777,6 +793,14 @@ async function display(fresh = false) {
   if (!person) return welcome();
   if (!roster[person.id]) return display(fresh);
   if (phase === "lobby") return lobby(roster, person);
+  if (person.log?.length >= missionLimit) {
+    view.innerHTML =
+      '<article class="reveal"><label>✦ All missions complete ✦</label><h2>' +
+      person.log.length +
+      " completed</h2>Your missions are saved. Come back for the reveal when the host ends the game.</article>";
+    if (fresh && !document.hidden) chime();
+    return;
+  }
   if (!person.current) throw Error("Refresh to load your assignment.");
   if (fresh && !document.hidden) {
     localStorage.setItem("started-" + party, "yes");

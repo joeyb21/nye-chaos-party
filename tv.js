@@ -78,7 +78,7 @@ async function checkPhase() {
     ]);
     const entries = [];
     people.forEach((person, i) => {
-      const tasks = [...(person.log || []), person.current];
+      const tasks = [...(person.log || []), person.current].filter(Boolean);
       tasks.forEach((item, j) => {
         const target = roster[item.target].name;
         entries.push({
@@ -325,7 +325,9 @@ addEventListener("keydown", (e) => {
       e.key
     ];
     buttons[
-      i < 0 ? Math.min(1, buttons.length - 1) : Math.min(buttons.length - 1, Math.max(0, i + delta))
+      i < 0
+        ? Math.min(1, buttons.length - 1)
+        : Math.min(buttons.length - 1, Math.max(0, i + delta))
     ]?.focus();
     e.preventDefault();
     return;

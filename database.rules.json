@@ -43,10 +43,15 @@
           ".read": "query.orderByKey && query.endAt == 'z' + root.child('targets').child($party).child('control/editor').val()",
           "$token": {
             ".read": true,
-            ".write": "newData.parent().parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() || ((root.child('targets').child($party).child('control/phase').val() == 'lobby' || root.child('targets').child($party).child('control/phase').val() == 'live') && newData.exists() && (!data.exists() || (root.child('targets').child($party).child('control/phase').val() == 'live' && newData.child('id').val() == data.child('id').val() && newData.child('round').val() == data.child('round').val()+1)))",
+            ".write": "newData.parent().parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() || ((root.child('targets').child($party).child('control/phase').val() == 'lobby' || root.child('targets').child($party).child('control/phase').val() == 'live') && newData.exists() && (!data.exists() || (root.child('targets').child($party).child('control/phase').val() == 'live' && newData.child('id').val() == data.child('id').val() && data.child('current').exists() && ((data.child('round').val() < 4 && newData.child('round').val() == data.child('round').val()+1 && newData.child('current').exists() && !newData.child('log/3').exists()) || (data.child('round').val() == 4 && newData.child('round').val() == 4 && newData.child('log/3/task').val() == data.child('current/task').val() && !newData.child('current').exists())))))",
             ".validate": "$token.matches(/^[a-f0-9]{40}$/) && newData.parent().parent().child('state/roster').child(newData.child('id').val()).exists()",
             "id": {
               ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{40}$/)"
+            },
+            "log": {
+              "$row": {
+                ".validate": "newData.parent().parent().parent().parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() || $row.matches(/^[0-3]$/)"
+              }
             }
           },
           ".write": "newData.parent().child('control/stamp').val() != root.child('targets').child($party).child('control/stamp').val() && newData.parent().child('state/gameId').val() != root.child('targets').child($party).child('state/gameId').val()"
